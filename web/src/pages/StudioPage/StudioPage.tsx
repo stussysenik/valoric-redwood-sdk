@@ -22,26 +22,29 @@ function Canvas({
   const cells = Array.from({ length: 150 }, (_, i) => i);
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <h2 className="text-xs font-medium text-silver uppercase tracking-wider">
-          Canvas
-        </h2>
-        <span className="text-xs text-light-silver font-mono">
-          click to place a node
+      <div className="flex items-end justify-between">
+        <div>
+          <div className="caption mb-2">01 / POINT</div>
+          <h2 className="title">Spatial canvas</h2>
+        </div>
+        <span className="text-xs text-light-silver font-mono border border-border rounded-pill px-3 py-1.5">
+          click anywhere to place a node
         </span>
       </div>
-      <div className="relative rounded-lg overflow-hidden border border-dark-gray bg-near-black">
+      <div className="relative rounded-panel overflow-hidden border border-border bg-near-black shadow-[0_18px_48px_color-mix(in_oklch,var(--color-bg)_55%,transparent)]">
         <div
-          className="grid"
+          className="canvas-grid grid"
           style={{
             gridTemplateColumns: 'repeat(15, 1fr)',
             aspectRatio: '15 / 10',
           }}
         >
           {cells.map((i) => (
-            <div
+            <button
+              type="button"
               key={i}
-              className="border-r border-b border-dark-gray/50 hover:bg-blue-bg cursor-crosshair transition-colors duration-100"
+              className="border-0 p-0 bg-transparent hover:bg-blue-bg cursor-crosshair transition-colors duration-100"
+              aria-label={`Place node at grid cell ${i + 1}`}
               onClick={() => {
                 const x = (i % 15) * 32;
                 const y = Math.floor(i / 15) * 32;
@@ -60,7 +63,7 @@ function Canvas({
               return (
                 <div
                   key={path}
-                  className="absolute w-2 h-2 rounded-full bg-blue shadow-[0_0_0_3px_rgba(94,158,255,0.2)]"
+                  className="absolute w-2.5 h-2.5 rounded-full bg-blue node-pulse"
                   style={{
                     left: `${(x / 47) * 100}%`,
                     top: `${(y / 28.8) * 100}%`,
@@ -74,6 +77,7 @@ function Canvas({
           })}
         </div>
       </div>
+      <div className="flex items-center gap-4 caption"><span className="text-accent">●</span> {Object.keys(state.doc).length} active nodes <span className="text-text-faint">/</span> drag-free placement <span className="text-text-faint">/</span> integer coordinates</div>
     </div>
   );
 }
@@ -96,12 +100,10 @@ function Describe({
   if (!state.selected) {
     return (
       <div className="flex flex-col gap-3">
-        <h2 className="text-xs font-medium text-silver uppercase tracking-wider">
-          Describe
-        </h2>
+        <div><div className="caption mb-2">02 / DESCRIBE</div><h2 className="heading">Describe node</h2></div>
         <div className="rounded-lg border border-dark-gray bg-near-black p-4">
-          <p className="text-xs text-light-silver">
-            Select a node from the tree below to edit its fields.
+          <p className="body">
+            Select a node below to inspect and edit its bounded fields.
           </p>
         </div>
       </div>
@@ -132,6 +134,7 @@ function Describe({
                   </span>
                 </label>
                 <input
+                  aria-label={`${field} value`}
                   value={state.fieldValue}
                   disabled={!isSelected}
                   onFocus={() => selectField(state.selected!.path, field)}
@@ -178,9 +181,7 @@ function Rewind({
   const idx = state.branch.findIndex(([id]) => id === state.head);
   return (
     <div className="flex flex-col gap-3">
-      <h2 className="text-xs font-medium text-silver uppercase tracking-wider">
-        Rewind
-      </h2>
+        <div><div className="caption mb-2">03 / REWIND</div><h2 className="heading">Timeline control</h2></div>
       <div className="rounded-lg border border-dark-gray bg-near-black p-4">
         <div className="flex items-center gap-3">
           <button
@@ -202,13 +203,14 @@ function Rewind({
           </span>
         </div>
         {state.error && (
-          <div
+          <button
+            type="button"
             className="mt-3 px-3 py-2 rounded bg-red-bg border border-red/20 text-xs text-red cursor-pointer hover:bg-red/15 transition-colors duration-100"
             onClick={clearError}
             title="click to dismiss"
           >
             {state.error}
-          </div>
+          </button>
         )}
       </div>
     </div>
@@ -230,9 +232,7 @@ function DataTree({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
-        <h2 className="text-xs font-medium text-silver uppercase tracking-wider">
-          Document
-        </h2>
+        <div><div className="caption mb-2">04 / DOCUMENT</div><h2 className="heading">Data tree</h2></div>
         <span className="text-xs text-light-silver font-mono">
           {paths.length} {paths.length === 1 ? 'node' : 'nodes'}
         </span>
@@ -247,12 +247,18 @@ function DataTree({
             {paths.map((path) => (
               <div
                 key={path}
+                role="button"
+                tabIndex={0}
+                aria-label={`Select ${path}`}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') event.currentTarget.click()
+                }}
                 onClick={() => {
                   const firstField = Object.keys(state.doc[path]!)[0];
                   if (firstField) selectField(path, firstField);
                 }}
                 className="px-4 py-2.5 hover:bg-blue-bg cursor-pointer transition-colors duration-100"
-              >
+            >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-mono text-blue">{path}</span>
                   <div className="flex gap-3">
@@ -287,9 +293,7 @@ function History({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
-        <h2 className="text-xs font-medium text-silver uppercase tracking-wider">
-          History
-        </h2>
+        <div><div className="caption mb-2">05 / TRACE</div><h2 className="heading">Commit history</h2></div>
         <span className="text-xs text-light-silver font-mono">
           {state.branch.length} {state.branch.length === 1 ? 'commit' : 'commits'}
         </span>
@@ -300,14 +304,16 @@ function History({
         ) : (
           <div className="divide-y divide-dark-gray max-h-48 overflow-y-auto">
             {state.branch.map(([id, label, op]) => (
-              <div
-                key={id}
-                onClick={() => jump(id)}
-                className={`px-4 py-2 flex items-center gap-3 cursor-pointer transition-colors duration-100 ${
-                  id === state.head
-                    ? 'bg-blue-bg hover:bg-blue-bg-hover'
-                    : 'hover:bg-dark-gray/50'
-                }`}
+          <button
+            type="button"
+            key={id}
+            className={`w-full text-left px-4 py-2 flex items-center gap-3 cursor-pointer transition-colors duration-100 ${
+              id === state.head
+                ? 'bg-blue-bg hover:bg-blue-bg-hover'
+                : 'hover:bg-dark-gray/50'
+            }`}
+            aria-label={`Jump to ${op}`}
+            onClick={() => jump(id)}
               >
                 <span
                   className={`text-xs ${
@@ -322,7 +328,7 @@ function History({
                 <span className="text-xs font-mono text-light-silver">
                   {id.slice(0, 8)}
                 </span>
-              </div>
+              </button>
             ))}
           </div>
         )}
@@ -367,8 +373,12 @@ export default function StudioPage() {
     );
 
   return (
-    <div className="h-full overflow-y-auto px-6 py-5">
-      <div className="max-w-5xl mx-auto flex flex-col gap-5">
+    <div className="h-full overflow-y-auto px-8 py-8">
+      <div className="max-w-6xl mx-auto flex flex-col gap-8">
+        <div className="flex items-end justify-between border-b border-border pb-6">
+          <div><div className="caption mb-3">STUDIOPOINT · LIVE SURFACE</div><h1 className="display">Shape the system.</h1><p className="body mt-2 max-w-xl">Place a point, give it meaning, and keep every change reversible.</p></div>
+          <div className="text-right"><div className="caption">HEAD</div><div className="mono mt-1">{state.head ? state.head.slice(0, 8) : '—'}</div></div>
+        </div>
         <Canvas state={state} setField={setField} />
         <Describe
           state={state}

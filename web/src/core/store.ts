@@ -102,6 +102,7 @@ export class Store {
   boot(): void {
     try {
       const doc = JSON.parse(this.kernel.state()) as State;
+      const branch = JSON.parse(this.kernel.branch()) as AppState["branch"];
       this.setState({
         status: "ready",
         bootError: null,
@@ -110,9 +111,13 @@ export class Store {
         fieldValue: "",
         canUndo: this.kernel.canUndo(),
         canRedo: this.kernel.canRedo(),
-        branch: JSON.parse(this.kernel.branch()) as AppState["branch"],
-        head: this.headOf(JSON.parse(this.kernel.branch()) as AppState["branch"]),
+        branch,
+        head: this.headOf(branch),
         error: null,
+        chatMessages: [],
+        generationParams: defaultParams,
+        pendingGeneration: null,
+        isGenerating: false,
       });
     } catch (err) {
       this.setState(initial("error", err instanceof Error ? err.message : String(err)));

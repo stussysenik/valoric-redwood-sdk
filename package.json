@@ -14,7 +14,8 @@
     "@unocss/preset-typography": "^66.7.5",
     "@unocss/preset-uno": "^66.7.5",
     "@unocss/reset": "^66.7.5",
-    "@unocss/vite": "^66.7.5"
+    "@unocss/vite": "^66.7.5",
+    "unocss": "^66.7.5"
   },
   "eslintConfig": {
     "extends": "@redwoodjs/eslint-config",
