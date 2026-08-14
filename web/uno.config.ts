@@ -5,6 +5,20 @@ export default defineConfig({
   presets: [presetUno()],
   theme: {
     colors: {
+      // DESIGN.md token scale
+      bg: "var(--color-bg)",
+      surface: "var(--color-surface)",
+      "surface-2": "var(--color-surface-2)",
+      border: "var(--color-border)",
+      "border-strong": "var(--color-border-strong)",
+      text: "var(--color-text)",
+      "text-dim": "var(--color-text-dim)",
+      "text-faint": "var(--color-text-faint)",
+      accent: "var(--color-accent)",
+      "accent-hover": "var(--color-accent-hover)",
+      "accent-pressed": "var(--color-accent-pressed)",
+      danger: "var(--color-danger)",
+      // Legacy aliases
       black: "var(--black)",
       "near-black": "var(--near-black)",
       "dark-gray": "var(--dark-gray)",
@@ -31,8 +45,40 @@ export default defineConfig({
       sans: "var(--sans)",
       mono: "var(--mono)",
     },
+    spacing: {
+      "1": "2px",
+      "2": "4px",
+      "3": "8px",
+      "4": "12px",
+      "5": "16px",
+      "6": "24px",
+      "7": "32px",
+      "8": "48px",
+      "9": "64px",
+    },
+    borderRadius: {
+      control: "var(--radius-control)",
+      card: "var(--radius-card)",
+      panel: "var(--radius-panel)",
+      dialog: "var(--radius-dialog)",
+      pill: "var(--radius-pill)",
+    },
   },
   shortcuts: {
-    // Add any shortcuts here
+    // Component shortcuts
+    "panel": "bg-surface rounded-panel border border-border",
+    "panel-raised": "bg-surface-2 rounded-panel border border-border",
+    "btn": "inline-flex items-center justify-center gap-2 rounded-card font-medium transition-colors duration-fast",
+    "btn-primary": "btn bg-accent text-white hover:bg-accent-hover active:bg-accent-pressed",
+    "btn-ghost": "btn bg-transparent text-text-dim hover:bg-surface-2 hover:text-text border border-border",
+    "btn-danger": "btn bg-danger/10 text-danger border border-danger/20 hover:bg-danger/20",
+    "input": "bg-bg border border-border rounded-control px-3 py-2 text-body text-text placeholder:text-text-faint outline-none focus:border-accent transition-colors duration-fast",
+    "label": "text-label font-medium text-text-dim uppercase tracking-wider",
+    "caption": "text-caption font-mono text-text-faint",
+    "heading": "text-heading font-semibold text-text",
+    "title": "text-title font-bold text-text",
+    "display": "text-display font-bold text-text",
+    "body": "text-body text-text-dim",
+    "mono": "text-body font-mono text-text-dim",
   },
 });

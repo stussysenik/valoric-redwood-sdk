@@ -1,0 +1,6 @@
+{
+  "buildCommand": "yarn rw build",
+  "outputDirectory": "web/dist",
+  "framework": "redwoodjs",
+  "installCommand": "yarn install"
+}
