@@ -1,17 +1,15 @@
-// In this file, all Page components from 'src/pages` are auto-imported. Nested
-// directories are supported, and should be uppercase. Each subdirectory will be
-// prepended onto the component name.
-//
-// Examples:
-//
-// 'src/pages/HomePage/HomePage.js'         -> HomePage
-// 'src/pages/Admin/BooksPage/BooksPage.js' -> AdminBooksPage
-
-import { Router, Route } from '@redwoodjs/router'
+import { Router, Route, Set } from '@redwoodjs/router'
+import ConsoleLayout from 'src/layouts/ConsoleLayout'
 
 const Routes = () => {
   return (
     <Router>
+      <Set wrap={ConsoleLayout}>
+        <Route path="/" page={StudioPage} name="home" />
+        <Route path="/golem" page={GolemPage} name="golem" />
+        <Route path="/document" page={DocumentPage} name="document" />
+        <Route path="/tools" page={ToolsPage} name="tools" />
+      </Set>
       <Route notfound page={NotFoundPage} />
     </Router>
   )

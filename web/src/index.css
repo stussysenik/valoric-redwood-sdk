@@ -1,0 +1,79 @@
+@import "@unocss/reset/tailwind.css";
+@unocss all;
+
+:root {
+  /* Tachyons-inspired scale */
+  --black: #0a0a0b;
+--near-black: #111113;
+--dark-gray: #1a1a1d;
+--mid-gray: #2a2a2e;
+--gray: #3a3a3e;
+--silver: #6b6b72;
+--light-silver: #9b9ba2;
+--moon-gray: #cbcbce;
+--light-gray: #e8e8ea;
+--near-white: #f5f5f6;
+--white: #ffffff;
+
+  /* Accent */
+  --blue: #5e9eff;
+  --blue-dim: #3d7ae0;
+  --blue-bg: rgba(94, 158, 255, 0.08);
+  --blue-bg-hover: rgba(94, 158, 255, 0.14);
+
+  /* Semantic */
+  --red: #ff6b6b;
+  --red-bg: rgba(255, 107, 107, 0.1);
+  --green: #4ade80;
+  --green-bg: rgba(74, 222, 128, 0.1);
+  --amber: #fbbf24;
+  --amber-bg: rgba(251, 191, 36, 0.1);
+
+  /* Typography */
+  --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    Oxygen, Ubuntu, sans-serif;
+  --mono: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+
+  /* Spacing scale (Tachyons) */
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.5rem;
+  --sp-6: 2rem;
+  --sp-7: 3rem;
+  --sp-8: 4rem;
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  font-family: var(--sans);
+  background: var(--black);
+  color: var(--near-white);
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#redwood-app {
+  height: 100%;
+}
+
+::selection {
+  background: var(--blue);
+  color: var(--white);
+}
+
+/* Uno CSS custom shortcuts */
+@unocss-screens sm {
+  /* No-op, keeps Uno happy */
+}

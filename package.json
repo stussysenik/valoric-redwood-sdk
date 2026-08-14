@@ -8,7 +8,13 @@
   },
   "devDependencies": {
     "@redwoodjs/core": "8.9.0",
-    "@redwoodjs/project-config": "8.9.0"
+    "@redwoodjs/project-config": "8.9.0",
+    "@unocss/postcss": "^66.7.5",
+    "@unocss/preset-attributify": "^66.7.5",
+    "@unocss/preset-typography": "^66.7.5",
+    "@unocss/preset-uno": "^66.7.5",
+    "@unocss/reset": "^66.7.5",
+    "@unocss/vite": "^66.7.5"
   },
   "eslintConfig": {
     "extends": "@redwoodjs/eslint-config",
