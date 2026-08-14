@@ -241,30 +241,15 @@ export class Store {
       content: content.trim(),
     };
 
-    // Generate ops from prompt
+    // Ops are generated locally — this powers the diff preview and works
+    // fully offline. The assistant *prose* is what the relay enriches.
     const generation = generateOps(
       content.trim(),
       this.state.generationParams,
       this.state.doc,
     );
 
-    // Add user message and mark generating
-    this.setState({
-      ...this.state,
-      chatMessages: [...this.state.chatMessages, userMsg],
-      pendingGeneration: generation,
-      isGenerating: true,
-    });
-
-    // Simulate streaming assistant response
-    const fullText = getStreamingResponse(generation);
-    const words = fullText.split(' ');
-    let currentText = '';
-    let wordIdx = 0;
-
     const assistantId = msgId();
-
-    // Add empty streaming message
     const streamingMsg: ChatMessage = {
       id: assistantId,
       role: "assistant",
@@ -272,34 +257,49 @@ export class Store {
       streaming: true,
       generationId: generation.id,
     };
+
     this.setState({
       ...this.state,
       chatMessages: [...this.state.chatMessages, userMsg, streamingMsg],
+      pendingGeneration: generation,
       isGenerating: true,
     });
 
-    const interval = setInterval(() => {
-      if (wordIdx >= words.length) {
-        clearInterval(interval);
-        // Finalize message
-        const finalMsgs = this.state.chatMessages.map(m =>
-          m.id === assistantId ? { ...m, streaming: false } : m
-        );
-        this.setState({
-          ...this.state,
-          chatMessages: finalMsgs,
-          isGenerating: false,
-        });
-        return;
-      }
-      currentText += (wordIdx > 0 ? ' ' : '') + words[wordIdx];
-      wordIdx++;
-      const updatedMsgs = this.state.chatMessages.map(m =>
-        m.id === assistantId ? { ...m, content: currentText } : m
+    const setState = this.setState.bind(this);
+    const appendText = (chunk: string) => {
+      const msgs = this.state.chatMessages.map(m =>
+        m.id === assistantId ? { ...m, content: m.content + chunk } : m
       );
-      this.setState({ ...this.state, chatMessages: updatedMsgs });
-    }, 30);
+      setState({ ...this.state, chatMessages: msgs });
+    };
+    const finalize = () => {
+      const msgs = this.state.chatMessages.map(m =>
+        m.id === assistantId ? { ...m, streaming: false } : m
+      );
+      setState({ ...this.state, chatMessages: msgs, isGenerating: false });
+    };
+
+    // Try the golem relay for real LLM prose (SSE stream). If it refuses
+    // (e.g. GOLEM_KEY unset) or errors, fall back to the local simulator so
+    // the chat always works — offline-first, consultancy when configured.
+    streamGolemProse(
+      [...this.state.chatMessages, userMsg].map(m => ({
+        role: m.role === "assistant" ? "assistant" : "user",
+        content: m.content,
+      })),
+      appendText,
+    )
+      .then(finalize)
+      .catch(() => playSimulator(generation, appendText, finalize));
   }
+
+  // ── Golem relay prose stream ─────────────────────────────────────
+  //
+  // The relay (/v0/golem) is the real LLM seam — ref2 (valoric-typescript)
+  // uses exactly this shape. The daemon holds the provider key, so no secret
+  // ever reaches the browser. We ask for SSE and fold each delta into the
+  // streaming message. Any failure (no key, net, malformed) is the caller's
+  // signal to fall back to the local simulator — the chat always works.
 
   acceptGeneration(): void {
     if (!this.state.pendingGeneration) return;
@@ -367,4 +367,79 @@ export class Store {
     this.state = next;
     for (const fn of this.listeners) fn(next);
   }
+}
+
+// ── Golem relay prose stream ─────────────────────────────────────
+//
+// The relay (/v0/golem) is the real LLM seam — ref2 (valoric-typescript)
+// uses exactly this shape. The daemon holds the provider key, so no secret
+// ever reaches the browser. We ask for SSE and fold each delta into the
+// streaming message. Any failure (no key, net, malformed) is the caller's
+// signal to fall back to the local simulator — the chat always works.
+
+const GOLEM_RELAY = "http://127.0.0.1:4640/v0/golem";
+
+function streamGolemProse(
+  messages: ReadonlyArray<{ role: string; content: string }>,
+  onDelta: (chunk: string) => void,
+): Promise<void> {
+  return fetch(GOLEM_RELAY, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "gpt-4", messages, stream: true }),
+  }).then((res) => {
+    if (!res.ok || !res.body) {
+      throw new Error(`golem relay HTTP ${res.status}`);
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    const pump = (): Promise<void> =>
+      reader.read().then(({ done, value }) => {
+        if (done) return;
+        buf += decoder.decode(value, { stream: true });
+        // OpenAI-style SSE: "data: {...}\n\n" chunks, terminated by "data: [DONE]".
+        let splitIdx: number;
+        while ((splitIdx = buf.indexOf("\n\n")) !== -1) {
+          const raw = buf.slice(0, splitIdx).trim();
+          buf = buf.slice(splitIdx + 2);
+          if (!raw.startsWith("data:")) continue;
+          const data = raw.slice(5).trim();
+          if (data === "[DONE]") return;
+          try {
+            const json = JSON.parse(data);
+            const delta = json.choices?.[0]?.delta?.content;
+            if (delta) onDelta(delta);
+          } catch {
+            // skip malformed frame
+          }
+        }
+        return pump();
+      });
+    return pump();
+  });
+}
+
+function playSimulator(
+  generation: ReturnType<typeof generateOps>,
+  onDelta: (chunk: string) => void,
+  done: () => void,
+): Promise<void> {
+  const fullText = getStreamingResponse(generation);
+  return new Promise((resolve) => {
+    let i = 0;
+    const tick = () => {
+      if (i >= fullText.length) {
+        done();
+        resolve();
+        return;
+      }
+      // Emit a small chunk every 24ms to mimic streaming without word-splitting.
+      const chunk = fullText.slice(i, i + 3);
+      i += chunk.length;
+      onDelta(chunk);
+      setTimeout(tick, 24);
+    };
+    tick();
+  });
 }
