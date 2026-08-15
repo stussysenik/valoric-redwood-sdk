@@ -21,14 +21,14 @@ export function GenerationControls({ params, onParamsChange }: GenerationControl
         <input
           type="range"
           min={1}
-          max={50}
+          max={1000}
           value={params.scope}
           onChange={(e) => onParamsChange({ scope: parseInt(e.target.value) })}
           className="w-full h-1 bg-dark-gray rounded-full appearance-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-blue"
         />
         <div className="flex justify-between text-[9px] font-mono text-light-silver">
           <span>1</span>
-          <span>50</span>
+          <span>1000</span>
         </div>
       </div>
 

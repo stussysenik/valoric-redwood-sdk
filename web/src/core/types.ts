@@ -46,6 +46,15 @@ export class RefusalError extends Error {
 
 export type Status = "booting" | "ready" | "error";
 
+// ── Project ───────────────────────────────────────────────────────
+
+export interface Project {
+  readonly id: string;
+  readonly name: string;
+  readonly createdAt: number;
+  readonly updatedAt: number;
+}
+
 // ── Chat & Generation ──────────────────────────────────────────────
 
 export interface ChatMessage {
@@ -60,7 +69,7 @@ export type GenerationMode = "greenfield" | "brownfield";
 export type GenerationLength = "simple" | "moderate" | "complex";
 
 export interface GenerationParams {
-  readonly scope: number;       // 1-50 — how many nodes/ops
+  readonly scope: number;       // 1-1000 — how many nodes/ops
   readonly length: GenerationLength;
   readonly mode: GenerationMode;
 }

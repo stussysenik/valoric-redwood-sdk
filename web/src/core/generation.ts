@@ -1,4 +1,4 @@
-import type { Op, State, GenerationParams, GenerationResult, DiffEntry } from './types';
+import type { Op, State, GenerationParams, GenerationResult, DiffEntry } from './types.ts';
 
 let genCounter = 0;
 function genId(): string {
@@ -24,7 +24,7 @@ export function parsePrompt(prompt: string): Intent {
   const p = prompt.toLowerCase().trim();
 
   // Grid: "grid 3x4", "3x4 grid", "4 by 3 grid"
-  const gridMatch = p.match(/(\d+)\s*[x×by]\s*(\d+)/);
+  const gridMatch = p.match(/(\d+)\s*(?:[x×]|by)\s*(\d+)/);
   if (gridMatch) {
     return {
       action: 'grid',
@@ -46,13 +46,20 @@ export function parsePrompt(prompt: string): Intent {
   }
 
   // Layout: "arrange in a row", "layout as grid", "stack vertically"
-  if (/(?:arrange|layout|put|place).*(?:row|horizontal)/.test(p)) {
+  // Row patterns: horizontal, row, side by side
+  if (/(?:arrange|layout|put|place|organize|order).*(?:row|horizontal|side by side)/.test(p)
+      || /^(?:row|horizontal)\s+(?:layout|arrangement)/.test(p)) {
     return { action: 'layout', count: 0, layout: 'row', description: 'layout in a row' };
   }
-  if (/(?:arrange|layout|put|place).*(?:column|vertical|stack)/.test(p)) {
+  // Column patterns: vertical, column, stack
+  if (/(?:arrange|layout|put|place|organize|order|stack).*(?:column|vertical|stack)/.test(p)
+      || /^(?:column|vertical|stack)\s+(?:layout|arrangement|vertically)?/.test(p)
+      || /^stack\s+vertically$/.test(p)) {
     return { action: 'layout', count: 0, layout: 'column', description: 'layout in a column' };
   }
-  if (/(?:arrange|layout|put|place).*(?:grid)/.test(p)) {
+  // Grid patterns
+  if (/(?:arrange|layout|put|place|organize|order).*(?:grid)/.test(p)
+      || /^(?:grid)\s+(?:layout|arrangement)/.test(p)) {
     return { action: 'layout', count: 0, layout: 'grid', description: 'layout as grid' };
   }
 
@@ -134,7 +141,7 @@ export function generateOps(
   const fields = FIELDS_BY_LENGTH[params.length];
 
   if (intent.action === 'grid' || (intent.action === 'create' && params.mode === 'greenfield')) {
-    const count = Math.min(intent.count || params.scope, 50);
+    const count = Math.min(intent.count || params.scope, 1000);
     const cols = intent.cols || Math.ceil(Math.sqrt(count));
     const baseX = 50;
     const baseY = 50;
@@ -242,6 +249,113 @@ export function computeDiff(
     }
   }
   return entries;
+}
+
+// ── Brownfield Import ─────────────────────────────────────────────
+// Parses existing code into ops — bridges brownfield codebases into the
+// document model. Detects functions, components, imports, classes, and
+// JSX structure, then lays them out spatially.
+
+export interface ImportResult {
+  readonly ops: Op[]
+  readonly detected: {
+    readonly imports: number
+    readonly functions: number
+    readonly components: number
+    readonly classes: number
+    readonly jsxElements: number
+  }
+}
+
+export function importFromCode(code: string): ImportResult {
+  const ops: Op[] = []
+  const lines = code.split('\n')
+
+  // Count structural elements
+  const imports = lines.filter((l) => /^import\s/.test(l.trim())).length
+  const functionMatches = code.match(/(?:function\s+\w+\s*\(|const\s+\w+\s*=\s*(?:async\s*)?\(|\w+\s*:\s*(?:async\s*)?\()\s*\)/g) ?? []
+  const componentMatches = code.match(/(?:function|const)\s+[A-Z]\w+\s*[=(]/g) ?? []
+  const classMatches = code.match(/^class\s+\w+/gm) ?? []
+  const jsxMatches = code.match(/<[A-Z]\w+|<\w+\s+[\w-]+=/g) ?? []
+
+  const detected = {
+    imports,
+    functions: functionMatches.length,
+    components: componentMatches.length,
+    classes: classMatches.length,
+    jsxElements: jsxMatches.length,
+  }
+
+  let idx = 0
+  const baseX = 50
+  const baseY = 100
+  const spacingX = 180
+  const spacingY = 100
+  const cols = 4
+
+  // Create import summary node
+  if (imports > 0) {
+    ops.push(buildNodeOp(`import/0`, {
+      x: baseX,
+      y: 50,
+      w: 160 + imports * 8,
+      h: 30 + imports * 6,
+    }))
+  }
+
+  // Create class nodes
+  for (let i = 0; i < classMatches.length; i++) {
+    const col = idx % cols
+    const row = Math.floor(idx / cols)
+    ops.push(buildNodeOp(`class/${i}`, {
+      x: baseX + col * spacingX,
+      y: baseY + row * spacingY,
+      w: 160,
+      h: 80,
+    }))
+    idx++
+  }
+
+  // Create component nodes
+  for (let i = 0; i < componentMatches.length; i++) {
+    const col = idx % cols
+    const row = Math.floor(idx / cols)
+    ops.push(buildNodeOp(`component/${i}`, {
+      x: baseX + col * spacingX,
+      y: baseY + row * spacingY,
+      w: 160,
+      h: 80,
+    }))
+    idx++
+  }
+
+  // Create function nodes
+  for (let i = 0; i < functionMatches.length; i++) {
+    const col = idx % cols
+    const row = Math.floor(idx / cols)
+    ops.push(buildNodeOp(`function/${i}`, {
+      x: baseX + col * spacingX,
+      y: baseY + row * spacingY,
+      w: 160,
+      h: 60,
+    }))
+    idx++
+  }
+
+  // Create JSX nodes (up to 10)
+  for (let i = 0; i < Math.min(jsxMatches.length, 10); i++) {
+    const col = idx % cols
+    const row = Math.floor(idx / cols)
+    ops.push(buildNodeOp(`element/${i}`, {
+      x: baseX + col * spacingX,
+      y: baseY + row * spacingY,
+      w: 120,
+      h: 40,
+    }))
+    idx++
+  }
+
+  return { ops, detected }
 }
 
 // ── Streaming Simulation ────────────────────────────────────────────

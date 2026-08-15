@@ -2,11 +2,14 @@
 // AI chat panel with streaming responses, generation controls,
 // and brownfield diff preview with accept/reject.
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { useValoric } from 'src/hooks/useValoric';
+import { useProjects } from 'src/context/ProjectContext';
 import { Markdown } from 'src/components/golem/Markdown';
 import type { AppState, DiffEntry } from 'src/core/types';
-import { computeDiff } from 'src/core/generation';
+import { computeDiff, importFromCode } from 'src/core/generation';
+import { generateFullProject } from 'src/core/codegen';
+import { downloadProjectZip } from 'src/core/download';
 
 /* ------------------------------------------------------------------ */
 /*  Diff Preview                                                       */
@@ -112,7 +115,7 @@ function GenerationControls({
           <input
             type="range"
             min={1}
-            max={50}
+            max={1000}
             value={generationParams.scope}
             onChange={(e) => setGenerationParams({ scope: Number(e.target.value) })}
             className="w-full h-1 bg-dark-gray rounded-lg appearance-none cursor-pointer accent-blue"
@@ -220,9 +223,14 @@ export default function GolemPage() {
     acceptGeneration,
     rejectGeneration,
     clearChat,
+    commitOps,
   } = useValoric();
+  const { activeProject } = useProjects();
 
   const [input, setInput] = useState('');
+  const [importCode, setImportCode] = useState('');
+  const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [isDownloading, setIsDownloading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -249,6 +257,34 @@ export default function GolemPage() {
     setInput('');
   };
 
+  const handleImport = useCallback(() => {
+    if (!importCode.trim()) return;
+    const result = importFromCode(importCode);
+    if (result.ops.length > 0) {
+      commitOps(result.ops);
+      const d = result.detected;
+      setImportStatus(
+        `Imported: ${d.imports} imports, ${d.components} components, ${d.functions} functions, ${d.classes} classes, ${d.jsxElements} elements`,
+      );
+      setImportCode('');
+    } else {
+      setImportStatus('No structure detected in code');
+    }
+    setTimeout(() => setImportStatus(null), 4000);
+  }, [importCode, commitOps]);
+
+  const handleDownload = useCallback(async () => {
+    if (!state || Object.keys(state.doc).length === 0) return;
+    setIsDownloading(true);
+    try {
+      const name = activeProject?.name || 'valoric-project';
+      const files = generateFullProject(state.doc, name);
+      await downloadProjectZip(files, name);
+    } finally {
+      setIsDownloading(false);
+    }
+  }, [state, activeProject]);
+
   return (
     <div className="h-full flex">
       {/* Chat Area */}
@@ -260,7 +296,7 @@ export default function GolemPage() {
               <span className="text-blue text-xs">◇</span>
             </div>
             <span className="text-sm font-semibold text-near-white">Golem</span>
-            <span className="text-xs text-silver font-mono">ai assistant</span>
+            <span className="text-xs text-silver font-mono">describe → structure → share</span>
           </div>
           <button
             onClick={clearChat}
@@ -273,16 +309,28 @@ export default function GolemPage() {
         {/* Messages */}
         <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
           {state.chatMessages.length === 0 && (
-            <div className="flex flex-col items-center justify-center h-full gap-3">
-              <div className="w-12 h-12 rounded-xl bg-blue/10 border border-blue/20 flex items-center justify-center">
-                <span className="text-blue text-xl">◇</span>
+            <div className="flex flex-col items-center justify-center h-full gap-4 px-4">
+              <div className="w-14 h-14 rounded-xl bg-accent/10 border border-accent/20 flex items-center justify-center shadow-[0_0_18px_color-mix(in_oklch,var(--color-accent)_20%,transparent)]">
+                <span className="text-accent text-2xl">◇</span>
               </div>
-              <p className="text-sm text-silver font-medium">
-                Describe what you want to build
-              </p>
-              <p className="text-xs text-light-silver font-mono text-center max-w-xs">
-                Try: "create 5 nodes", "grid 3x4", "arrange in a row"
-              </p>
+              <div className="text-center">
+                <p className="text-sm text-text font-medium mb-1">
+                  What are you building?
+                </p>
+                <p className="text-xs text-text-dim max-w-[240px]">
+                  Describe your project and Valoric will generate a structured document you can explore and share.
+                </p>
+              </div>
+              <div className="flex flex-col gap-1.5 mt-2">
+                <span className="text-[10px] font-mono text-text-faint uppercase tracking-wider">Try saying</span>
+                <div className="flex flex-wrap gap-1.5 justify-center">
+                  {['"create 5 nodes"', '"grid 3x4"', '"arrange in a row"', '"build a todo app"'].map((ex) => (
+                    <span key={ex} className="text-[10px] font-mono bg-surface-2 text-text-dim border border-border rounded-control px-2 py-1">
+                      {ex}
+                    </span>
+                  ))}
+                </div>
+              </div>
             </div>
           )}
           {state.chatMessages.map((msg) => (
@@ -322,12 +370,53 @@ export default function GolemPage() {
 
       {/* Sidebar Controls */}
       <div className="w-64 shrink-0 border-l border-dark-gray overflow-y-auto p-4 space-y-4">
+        {/* Brownfield Import */}
+        <div className="flex flex-col gap-2">
+          <h3 className="text-xs font-medium text-silver uppercase tracking-wider">
+            Import Code
+          </h3>
+          <textarea
+            value={importCode}
+            onChange={(e) => setImportCode(e.target.value)}
+            placeholder="Paste existing code..."
+            className="w-full bg-black border border-dark-gray rounded-lg px-3 py-2 text-xs text-near-white placeholder:text-text-faint outline-none focus:border-blue transition-colors resize-none"
+            rows={3}
+          />
+          <button
+            onClick={handleImport}
+            disabled={!importCode.trim()}
+            className="px-3 py-1.5 text-xs font-medium rounded bg-accent/10 text-accent border border-accent/30 hover:bg-accent/20 transition-colors disabled:opacity-30"
+          >
+            Import
+          </button>
+          {importStatus && (
+            <span className="caption text-text-dim">{importStatus}</span>
+          )}
+        </div>
+
         <GenerationControls state={state} setGenerationParams={setGenerationParams} />
         <DiffPreview
           state={state}
           onAccept={acceptGeneration}
           onReject={rejectGeneration}
         />
+
+        {/* Project Download */}
+        <div className="flex flex-col gap-2 pt-2 border-t border-dark-gray">
+          <h3 className="text-xs font-medium text-silver uppercase tracking-wider">
+            Export
+          </h3>
+          <button
+            onClick={handleDownload}
+            disabled={isDownloading || Object.keys(state.doc).length === 0}
+            className="px-3 py-2 text-xs font-medium rounded bg-green/10 text-green border border-green/30 hover:bg-green/20 transition-colors disabled:opacity-30"
+          >
+            {isDownloading ? 'Zipping...' : 'Download Project (.zip)'}
+          </button>
+          <span className="caption text-text-dim">
+            {Object.keys(state.doc).length} nodes · full Next.js project
+          </span>
+        </div>
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import type { ChatMessage, AppState } from '../../core/types'
-import { Markdown } from './Markdown'
+import { Markdown } from './Markdown.ts'
 
 interface ChatPanelProps {
   messages: ReadonlyArray<ChatMessage>

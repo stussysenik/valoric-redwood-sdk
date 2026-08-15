@@ -3,18 +3,18 @@
 
 :root {
   /* ── Color — Neutral Base + One Accent (DESIGN.md §Token Scales) ── */
-  --color-bg: #0E0E10;
-  --color-surface: #17171C;
-  --color-surface-2: #1F1F26;
-  --color-border: #2C2C35;
-  --color-border-strong: #3A3A45;
-  --color-text: #EDEDF0;
-  --color-text-dim: #9A9AA6;
-  --color-text-faint: #63636E;
-  --color-accent: #5C7CFF;
-  --color-accent-hover: #7192FF;
-  --color-accent-pressed: #4665E0;
-  --color-danger: #FF5C5C;
+  --color-bg: oklch(12% 0.012 275);
+  --color-surface: oklch(15% 0.014 275);
+  --color-surface-2: oklch(19% 0.018 275);
+  --color-border: oklch(25% 0.018 275);
+  --color-border-strong: oklch(33% 0.022 275);
+  --color-text: oklch(94% 0.012 275);
+  --color-text-dim: oklch(69% 0.018 275);
+  --color-text-faint: oklch(50% 0.018 275);
+  --color-accent: oklch(70% 0.16 275);
+  --color-accent-hover: oklch(77% 0.14 275);
+  --color-accent-pressed: oklch(60% 0.17 275);
+  --color-danger: oklch(70% 0.16 25);
 
   /* Legacy aliases (for backward compat) */
   --black: var(--color-bg);
@@ -27,17 +27,17 @@
   --moon-gray: #D4D4D9;
   --light-gray: #E5E5E8;
   --near-white: var(--color-text);
-  --white: #FFFFFF;
+  --white: oklch(98% 0.005 275);
   --blue: var(--color-accent);
   --blue-dim: var(--color-accent-pressed);
-  --blue-bg: rgba(92, 124, 255, 0.08);
-  --blue-bg-hover: rgba(92, 124, 255, 0.14);
+  --blue-bg: color-mix(in oklch, var(--color-accent) 10%, transparent);
+  --blue-bg-hover: color-mix(in oklch, var(--color-accent) 16%, transparent);
   --red: var(--color-danger);
   --red-bg: rgba(255, 92, 92, 0.1);
-  --green: #4ADE80;
-  --green-bg: rgba(74, 222, 128, 0.1);
-  --amber: #FBBF24;
-  --amber-bg: rgba(251, 191, 36, 0.1);
+  --green: oklch(77% 0.16 145);
+  --green-bg: color-mix(in oklch, var(--green) 10%, transparent);
+  --amber: oklch(82% 0.16 85);
+  --amber-bg: color-mix(in oklch, var(--amber) 10%, transparent);
 
   /* ── Type — Strict Integer PX (DESIGN.md §Type) ── */
   --type-display: 28px;
@@ -73,8 +73,8 @@
   --motion-deliberate: 360ms;
 
   /* ── Typography ── */
-  --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, sans-serif;
-  --mono: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+  --sans: "Avenir Next", "Segoe UI", sans-serif;
+  --mono: "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
 
   color-scheme: dark;
 }
@@ -97,6 +97,35 @@ html, body {
 
 #redwood-app {
   height: 100%;
+}
+
+button, input { font: inherit; }
+button { cursor: pointer; }
+
+.app-shell {
+  background: radial-gradient(circle at 75% -15%, color-mix(in oklch, var(--color-accent) 8%, transparent), transparent 34rem), var(--color-bg);
+}
+
+.app-topbar {
+  min-height: 56px;
+  background: color-mix(in oklch, var(--color-surface) 88%, transparent);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.canvas-grid {
+  background-image: linear-gradient(var(--color-border) 1px, transparent 1px), linear-gradient(90deg, var(--color-border) 1px, transparent 1px);
+  background-size: 32px 32px;
+  background-color: color-mix(in oklch, var(--color-bg) 92%, var(--color-accent));
+}
+
+.node-pulse { animation: node-pulse 2.4s ease-out infinite; }
+@keyframes node-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--color-accent) 28%, transparent); }
+  45% { box-shadow: 0 0 0 7px color-mix(in oklch, var(--color-accent) 0%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
 }
 
 ::selection {

@@ -1,9 +1,9 @@
 // The feedback loop — intent → kernel effect → (success | refusal) → notify.
 // One render function of one immutable state. UI = f(state).
 
-import { Kernel } from './kernel';
-import { generateOps, getStreamingResponse } from './generation';
-import type { AppState, ChatMessage, Op, State, GenerationParams } from './types';
+import { Kernel } from './kernel.ts';
+import { generateOps, getStreamingResponse, importFromCode } from './generation.ts';
+import type { AppState, ChatMessage, Op, State, GenerationParams } from './types.ts';
 
 export interface FieldBounds {
   readonly min: number;
@@ -86,8 +86,11 @@ function buildFieldOp(
 export class Store {
   private state: AppState = initial("booting");
   private readonly listeners = new Set<Listener>();
+  private readonly kernel: Kernel;
 
-  constructor(private readonly kernel: Kernel) {}
+  constructor(kernel: Kernel) {
+    this.kernel = kernel;
+  }
 
   subscribe(fn: Listener): () => void {
     this.listeners.add(fn);
@@ -322,6 +325,24 @@ export class Store {
     this.setState({ ...this.state, pendingGeneration: null });
   }
 
+  // ── Direct Op Commit ──────────────────────────────────────────
+  // For brownfield import: commit a batch of parsed ops to the kernel.
+
+  commitOps(ops: ReadonlyArray<Op>, name: string = "import:code"): void {
+    if (ops.length === 0) return;
+    try {
+      for (const op of ops) {
+        this.kernel.commit(name, JSON.stringify(op));
+      }
+      this.pushKernelState();
+    } catch (err) {
+      this.setState({
+        ...this.state,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
   clearChat(): void {
     this.setState({
       ...this.state,
@@ -329,6 +350,84 @@ export class Store {
       pendingGeneration: null,
       isGenerating: false,
     });
+  }
+
+  // ── Brownfield Import ─────────────────────────────────────────
+  // Parse existing code into ops and commit them. This is the brownfield
+  // path — import real code, see it in the document model, modify it,
+  // generate from it. Same kernel as greenfield: the handoff is killed
+  // because both paths produce the same kind of document.
+
+  importCode(code: string): { imported: number; refused: string | null } {
+    try {
+      const result = importFromCode(code);
+      if (result.ops.length > 0) {
+        this.commitOps(result.ops, 'import:code');
+      }
+      return { imported: result.ops.length, refused: null };
+    } catch (err) {
+      return { imported: 0, refused: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  // ── Brownfield Import / Export ─────────────────────────────────
+  // Import merges a JSON document into the current state as a single
+  // undoable op. Export serializes the current document to JSON.
+  // This is the "brownfield" path — kill the handoff by letting any
+  // existing document flow into the same kernel as greenfield generation.
+
+  importDocument(json: string): { imported: number; refused: string | null } {
+    let parsed: State;
+    try {
+      parsed = JSON.parse(json) as State;
+    } catch {
+      return { imported: 0, refused: 'invalid JSON' };
+    }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return { imported: 0, refused: 'expected an object' };
+    }
+
+    const doc = this.state.doc;
+    const fwd: Record<string, Record<string, number | null>> = {};
+    const inv: Record<string, Record<string, number | null>> = {};
+    let changeCount = 0;
+
+    for (const [path, fields] of Object.entries(parsed)) {
+      if (typeof fields !== 'object' || fields === null) continue;
+      fwd[path] = {};
+      inv[path] = {};
+      for (const [field, value] of Object.entries(fields)) {
+        if (typeof value !== 'number') continue;
+        fwd[path]![field] = value;
+        inv[path]![field] = doc[path]?.[field] ?? null;
+        changeCount++;
+      }
+    }
+
+    if (changeCount === 0) {
+      return { imported: 0, refused: 'no valid nodes found' };
+    }
+
+    const op: Op = {
+      id: `import-${Date.now()}`,
+name: 'import:document',
+      fwd,
+      inv,
+      from: 0,
+      to: 0,
+    };
+
+    try {
+      this.kernel.commit('import:document', JSON.stringify(op));
+      this.pushKernelState();
+      return { imported: changeCount, refused: null };
+    } catch (err) {
+      return { imported: 0, refused: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  exportDocument(): string {
+    return this.kernel.state();
   }
 
   private pushKernelState(): void {

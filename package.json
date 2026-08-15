@@ -27,5 +27,11 @@
   "prisma": {
     "seed": "yarn rw exec seed"
   },
-  "packageManager": "yarn@4.6.0"
+  "packageManager": "yarn@4.6.0",
+  "scripts": {
+    "verify": "node --import ./tests/register-resolver.mjs --experimental-transform-types --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "jszip": "^3.10.1"
+  }
 }

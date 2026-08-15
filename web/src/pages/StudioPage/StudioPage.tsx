@@ -1,7 +1,9 @@
 // Studio — point · describe · rewind.
 // Canvas for placing nodes, describe panel for editing fields,
 // rewind for undo/redo, data tree + history for traceability.
+// Supports 1000+ nodes via virtualized canvas and data tree.
 
+import { useState, useRef, useCallback } from 'react';
 import { useValoric } from 'src/hooks/useValoric';
 import { FIELD_BOUNDS } from 'src/core/store';
 import type { AppState } from 'src/core/types';
@@ -12,72 +14,131 @@ const BOUNDED_FIELDS = Object.keys(FIELD_BOUNDS);
 /*  Canvas                                                             */
 /* ------------------------------------------------------------------ */
 
+const CANVAS_SIZE = 4000;
+const GRID_SPACING = 32;
+const NODE_THRESHOLD = 50; // switch to virtualized rendering above this
+
 function Canvas({
   state,
   setField,
+  selectField,
 }: {
   state: AppState;
   setField: (path: string, field: string, raw: string) => void;
+  selectField: (path: string, field: string) => void;
 }) {
-  const cells = Array.from({ length: 150 }, (_, i) => i);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [scroll, setScroll] = useState({ left: 0, top: 0, width: 600, height: 400 });
+  const nodeCount = Object.keys(state.doc).length;
+
+  const handleScroll = useCallback(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    setScroll({
+      left: el.scrollLeft,
+      top: el.scrollTop,
+      width: el.clientWidth,
+      height: el.clientHeight,
+    });
+  }, []);
+
+  // Virtualize: only render nodes within the visible region + buffer.
+  // For small documents, render everything (simpler, no edge cases).
+  const BUFFER = 200;
+  const visibleEntries = nodeCount > NODE_THRESHOLD
+    ? Object.entries(state.doc).filter(([, fields]) => {
+        if (typeof fields.x !== 'number' || typeof fields.y !== 'number') return false;
+        return (
+          fields.x >= scroll.left - BUFFER &&
+          fields.x <= scroll.left + scroll.width + BUFFER &&
+          fields.y >= scroll.top - BUFFER &&
+          fields.y <= scroll.top + scroll.height + BUFFER
+        );
+      })
+    : Object.entries(state.doc);
+
+  const handleNodeClick = (path: string, fields: Record<string, number>, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const firstField = Object.keys(fields).find(f => f !== 'x' && f !== 'y') || 'x';
+    selectField(path, firstField);
+  };
+
+  const handleClick = (e: React.MouseEvent) => {
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const x = Math.round((e.clientX - rect.left + el.scrollLeft) / GRID_SPACING) * GRID_SPACING;
+    const y = Math.round((e.clientY - rect.top + el.scrollTop) / GRID_SPACING) * GRID_SPACING;
+    const path = `node/${x}/${y}`;
+    setField(path, 'x', String(x));
+    setField(path, 'y', String(y));
+  };
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-end justify-between">
         <div>
-          <div className="caption mb-2">01 / POINT</div>
-          <h2 className="title">Spatial canvas</h2>
+          <div className="caption mb-2">01 / CANVAS</div>
+          <h2 className="title">Workspace</h2>
         </div>
         <span className="text-xs text-light-silver font-mono border border-border rounded-pill px-3 py-1.5">
-          click anywhere to place a node
+          {nodeCount} {nodeCount === 1 ? 'node' : 'nodes'} · click to place
         </span>
       </div>
       <div className="relative rounded-panel overflow-hidden border border-border bg-near-black shadow-[0_18px_48px_color-mix(in_oklch,var(--color-bg)_55%,transparent)]">
+        {nodeCount === 0 && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
+            <div className="text-center">
+              <div className="text-3xl mb-3 text-text-faint">◇</div>
+              <p className="text-sm text-text-dim mb-1">Click anywhere to place a node</p>
+              <p className="text-xs text-text-faint">Or go to Golem to generate nodes with AI</p>
+            </div>
+          </div>
+        )}
         <div
-          className="canvas-grid grid"
-          style={{
-            gridTemplateColumns: 'repeat(15, 1fr)',
-            aspectRatio: '15 / 10',
-          }}
+          ref={containerRef}
+          onScroll={handleScroll}
+          onClick={handleClick}
+          className="overflow-auto cursor-crosshair"
+          style={{ maxHeight: '60vh' }}
         >
-          {cells.map((i) => (
-            <button
-              type="button"
-              key={i}
-              className="border-0 p-0 bg-transparent hover:bg-blue-bg cursor-crosshair transition-colors duration-100"
-              aria-label={`Place node at grid cell ${i + 1}`}
-              onClick={() => {
-                const x = (i % 15) * 32;
-                const y = Math.floor(i / 15) * 32;
-                const path = `cell/${i}`;
-                setField(path, 'x', String(x));
-                setField(path, 'y', String(y));
-              }}
-            />
-          ))}
-        </div>
-        <div className="absolute inset-0 pointer-events-none">
-          {Object.entries(state.doc).map(([path, fields]) => {
-            const x = fields.x;
-            const y = fields.y;
-            if (typeof x === 'number' && typeof y === 'number') {
+          <div
+            className="relative"
+            style={{
+              width: CANVAS_SIZE,
+              height: CANVAS_SIZE,
+              backgroundImage:
+                'linear-gradient(var(--color-border) 1px, transparent 1px), linear-gradient(90deg, var(--color-border) 1px, transparent 1px)',
+              backgroundSize: `${GRID_SPACING}px ${GRID_SPACING}px`,
+              backgroundColor: 'color-mix(in oklch, var(--color-bg) 92%, var(--color-accent))',
+            }}
+          >
+            {visibleEntries.map(([path, fields]) => {
+              if (typeof fields.x !== 'number' || typeof fields.y !== 'number') return null;
+              const nodeId = path.split('/').pop()?.slice(0, 6) ?? '?';
               return (
                 <div
                   key={path}
-                  className="absolute w-2.5 h-2.5 rounded-full bg-blue node-pulse"
+                  className="absolute group cursor-pointer transition-transform hover:scale-110"
                   style={{
-                    left: `${(x / 47) * 100}%`,
-                    top: `${(y / 28.8) * 100}%`,
+                    left: fields.x,
+                    top: fields.y,
                     transform: 'translate(-50%, -50%)',
                   }}
+                  onClick={(e) => handleNodeClick(path, fields, e)}
                   title={path}
-                />
+                >
+                  <div className="w-2.5 h-2.5 rounded-full bg-accent node-pulse" />
+                  <span className="absolute top-full left-1/2 -translate-x-1/2 mt-0.5 text-[8px] font-mono text-text-faint opacity-0 group-hover:opacity-100 whitespace-nowrap pointer-events-none">
+                    {nodeId}
+                  </span>
+                </div>
               );
-            }
-            return null;
-          })}
+            })}
+          </div>
         </div>
       </div>
-      <div className="flex items-center gap-4 caption"><span className="text-accent">●</span> {Object.keys(state.doc).length} active nodes <span className="text-text-faint">/</span> drag-free placement <span className="text-text-faint">/</span> integer coordinates</div>
+      <div className="flex items-center gap-4 caption"><span className="text-accent">●</span> {nodeCount} active · 32px grid · click nodes to edit</div>
     </div>
   );
 }
@@ -221,6 +282,9 @@ function Rewind({
 /*  Data Tree                                                          */
 /* ------------------------------------------------------------------ */
 
+const ROW_HEIGHT = 36;
+const ROW_BUFFER = 8;
+
 function DataTree({
   state,
   selectField,
@@ -228,50 +292,69 @@ function DataTree({
   state: AppState;
   selectField: (path: string, field: string) => void;
 }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [scrollTop, setScrollTop] = useState(0);
   const paths = Object.keys(state.doc).slice().sort();
+  const totalRows = paths.length;
+  const containerHeight = Math.min(totalRows * ROW_HEIGHT, 360);
+
+  const startIdx = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - ROW_BUFFER);
+  const visibleCount = Math.ceil(containerHeight / ROW_HEIGHT) + ROW_BUFFER * 2;
+  const endIdx = Math.min(totalRows, startIdx + visibleCount);
+  const visiblePaths = paths.slice(startIdx, endIdx);
+  const offsetY = startIdx * ROW_HEIGHT;
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
         <div><div className="caption mb-2">04 / DOCUMENT</div><h2 className="heading">Data tree</h2></div>
         <span className="text-xs text-light-silver font-mono">
-          {paths.length} {paths.length === 1 ? 'node' : 'nodes'}
+          {totalRows} {totalRows === 1 ? 'node' : 'nodes'}
         </span>
       </div>
       <div className="rounded-lg border border-dark-gray bg-near-black overflow-hidden">
-        {paths.length === 0 ? (
+        {totalRows === 0 ? (
           <div className="p-4 text-xs text-light-silver">
             Empty document — place a node on the canvas to begin.
           </div>
         ) : (
-          <div className="divide-y divide-dark-gray">
-            {paths.map((path) => (
-              <div
-                key={path}
-                role="button"
-                tabIndex={0}
-                aria-label={`Select ${path}`}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') event.currentTarget.click()
-                }}
-                onClick={() => {
-                  const firstField = Object.keys(state.doc[path]!)[0];
-                  if (firstField) selectField(path, firstField);
-                }}
-                className="px-4 py-2.5 hover:bg-blue-bg cursor-pointer transition-colors duration-100"
-            >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono text-blue">{path}</span>
-                  <div className="flex gap-3">
-                    {Object.entries(state.doc[path]!).map(([k, v]) => (
-                      <span key={k} className="text-xs font-mono">
-                        <span className="text-silver">{k}:</span>{' '}
-                        <span className="text-near-white">{v}</span>
-                      </span>
-                    ))}
+          <div
+            ref={containerRef}
+            onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+            className="overflow-y-auto"
+            style={{ height: containerHeight }}
+          >
+            <div style={{ height: totalRows * ROW_HEIGHT, position: 'relative' }}>
+              <div style={{ position: 'absolute', top: offsetY, left: 0, right: 0 }}>
+                {visiblePaths.map((path) => (
+                  <div
+                    key={path}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Select ${path}`}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') event.currentTarget.click()
+                    }}
+                    onClick={() => {
+                      const firstField = Object.keys(state.doc[path]!)[0];
+                      if (firstField) selectField(path, firstField);
+                    }}
+                    className="px-4 hover:bg-blue-bg cursor-pointer transition-colors duration-100 flex items-center justify-between"
+                    style={{ height: ROW_HEIGHT }}
+                  >
+                    <span className="text-xs font-mono text-blue">{path}</span>
+                    <div className="flex gap-3">
+                      {Object.entries(state.doc[path]!).map(([k, v]) => (
+                        <span key={k} className="text-xs font-mono">
+                          <span className="text-silver">{k}:</span>{' '}
+                          <span className="text-near-white">{v}</span>
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                </div>
+                ))}
               </div>
-            ))}
+            </div>
           </div>
         )}
       </div>
@@ -379,7 +462,7 @@ export default function StudioPage() {
           <div><div className="caption mb-3">STUDIOPOINT · LIVE SURFACE</div><h1 className="display">Shape the system.</h1><p className="body mt-2 max-w-xl">Place a point, give it meaning, and keep every change reversible.</p></div>
           <div className="text-right"><div className="caption">HEAD</div><div className="mono mt-1">{state.head ? state.head.slice(0, 8) : '—'}</div></div>
         </div>
-        <Canvas state={state} setField={setField} />
+        <Canvas state={state} setField={setField} selectField={selectField} />
         <Describe
           state={state}
           selectField={selectField}
